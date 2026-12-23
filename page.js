@@ -5,7 +5,7 @@
   "use strict";
   const PARCEL = "https://raw.githubusercontent.com/Zanzagar/sastra-parcel/main/";
   const said = new URLSearchParams(location.hash.slice(1));
-  const name = (said.get("for") || "").trim().slice(0, 60);
+  const name = (said.get("for") || "").trim().replace(/\s+das$/i, "").slice(0, 60);
   const key = said.get("key") || "";
   const at = id => document.getElementById(id);
   const bytes = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -13,7 +13,7 @@
   const tell = text => { state.textContent = text; state.hidden = !text; };
   let ready = null, busy = false, awake = null;
 
-  if (name) at("greeting").textContent = "Hare Kṛṣṇa, " + name;
+  if (name) at("greeting").textContent = "Hare Kṛṣmas, " + name;
   if (/^[A-Za-z0-9_-]{43}$/.test(key)) { button.hidden = false; at("waiting").hidden = true; }
 
   const on = navigator.userAgent, note = at("elsewhere");
