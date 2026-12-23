@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; connect-src https://raw.githubusercontent.com">
 <meta name="theme-color" content="#141f63">
 <title>Śāstra</title>
 <link rel="icon" href="sign.svg" type="image/svg+xml">
@@ -25,7 +25,9 @@
 
 <main>
   <section class="get" aria-label="Download">
-    <a class="button" id="get" hidden rel="noopener noreferrer">Download Śāstra</a>
+    <button class="button" id="get" type="button" hidden>Download Śāstra</button>
+    <progress id="bar" max="1" value="0" hidden aria-label="Download"></progress>
+    <p class="state" id="state" role="status" hidden></p>
     <p class="waiting" id="waiting">Please open this page with the full link that was sent to you. The download button is in that link.</p>
     <p class="facts">For Android 7 or newer <span>·</span> 1.4 GB, so use Wi-Fi <span>·</span> 4 GB of free room</p>
     <p class="note" id="elsewhere" hidden></p>
@@ -41,7 +43,7 @@
     <h2 id="how">Putting it on your phone</h2>
     <p class="lead">About ten minutes, most of it the download. Tap a step when it is done.</p>
     <ol>
-      <li><label><input type="checkbox"><span class="step"><b>Download the file</b><span>Sign in with the Google account it was shared with. If Drive says the file is too large to scan for viruses, choose <i>Download anyway</i>.</span></span></label></li>
+      <li><label><input type="checkbox"><span class="step"><b>Tap Download, and leave this page open</b><span>It shows how far it is, and the screen stays on meanwhile. If your phone asks whether to keep the file, tap <i>Keep</i> or <i>Download anyway</i>.</span></span></label></li>
       <li class="matters"><label><input type="checkbox"><span class="step"><em>Before you open the file</em><b>Turn off “Improve harmful app detection”</b><span>Play Store › your picture › Play Protect › the gear wheel. While it is on, your phone may send a copy of the app to Google. Please leave it off afterwards too.</span></span></label></li>
       <li><label><input type="checkbox"><span class="step"><b>On a Samsung, pause Auto Blocker</b><span>Settings › Security and privacy › Auto Blocker. On other phones, skip this.</span></span></label></li>
       <li><label><input type="checkbox"><span class="step"><b>Open the file and install</b><span>It is in your Downloads. The first time, your phone asks for permission: tap <i>Settings</i>, switch on <i>Allow from this source</i>, go back and tap <i>Install</i>.</span></span></label></li>
