@@ -89,7 +89,7 @@
 
   async function open() {
     const lock = await unlock();
-    const parcel = await parcelNow(20);
+    const parcel = await parcelNow(20).catch(e => { throw e.message === "answer 404" ? new Error("gone") : e; });
     if (!got || got.parcel.salt !== parcel.salt) got = { parcel, parts: [], before: 0 }; // else it goes on where it was
     const whole = parcel.size / 1e6;
     const progress = now => {
@@ -120,6 +120,7 @@
   }
 
   const WRONG = {
+    gone: "This link has been replaced by a newer one. Please ask for it whoever sent you this one.",
     key: "This link does not fit. Please open the full link exactly as it was sent to you.",
     renewed: "The app was renewed just now. Please tap once more: the download begins again.",
     room: "The browser has no room for the app. Make some room on the phone, do not use a private tab, and tap again: it goes on where it was.",
