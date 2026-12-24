@@ -1,7 +1,7 @@
 // What is personal stands in the link itself, after the #, and is not on this page. The page's server never gets that part. But when Chrome saves an app,
 // it tells Google the whole address that is open, that part too: so it is taken out of the address at once, and kept for this tab alone.
-//   #for=NAME&key=KEY            the name to greet, and the key of the parcel
-//   #for=NAME&box=BOX&key=KEY    the same, for a parcel of one's own; a few words can lie in it, locked like the rest
+//   #for=NAME&box=BOX&key=KEY    the name to greet, the parcel, and its key; a few words can lie in it, locked like the rest
+//   #for=NAME&key=KEY            a link of the first days: its key opens a small file with the key of today, as long as that file is there
 // The parcel lies on GitHub encrypted (AES-256-GCM), in parts. It is unlocked here, on the reader's own phone.
 (function () {
   "use strict";
@@ -9,8 +9,8 @@
   try { if (link) sessionStorage.setItem("link", link); else link = sessionStorage.getItem("link") || ""; } catch (e) { /* then a reload needs the link again */ }
   history.replaceState(null, "", location.pathname);
   const said = new URLSearchParams(link);
-  const own = /^[a-z0-9]{1,20}$/.test(said.get("box") || "") ? "-" + said.get("box") : "";
-  const PARCEL = "https://raw.githubusercontent.com/Zanzagar/sastra-parcel" + own + "/main/";
+  const box = /^[a-z0-9]{1,20}$/.test(said.get("box") || "") ? said.get("box") : "";
+  const AT = "https://raw.githubusercontent.com/Zanzagar/sastra-parcel-", PARCEL = AT + (box || "river") + "/main/", FIRST = AT + "first/main/key.bin";
   const name = (said.get("for") || "").trim().replace(/\s+das$/i, "").slice(0, 60);
   const key = said.get("key") || "";
   const at = id => document.getElementById(id);
@@ -60,7 +60,17 @@
     }
   }
   const quietly = () => {};
-  const unlock = () => crypto.subtle.importKey("raw", bytes(key), "AES-GCM", false, ["decrypt"]);
+  const gone = e => { throw e.message === "answer 404" ? new Error("gone") : e; };
+  const keyOf = raw => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  let lock = null;
+  async function unlock() {
+    if (lock) return lock;
+    const mine = await keyOf(bytes(key));
+    if (box) return lock = mine;
+    const shut = await fetched(FIRST, quietly, 5).catch(gone);
+    const today = await crypto.subtle.decrypt({ name: "AES-GCM", iv: shut.slice(0, 12), additionalData: text("key") }, mine, shut.slice(12)).catch(() => { throw new Error("key"); });
+    return lock = await keyOf(today);
+  }
   const opened = (lock, parcel, i, what, shut) => {
     const iv = new Uint8Array(12);
     iv.set(bytes(parcel.salt)); new DataView(iv.buffer).setUint32(8, i);
@@ -89,7 +99,7 @@
 
   async function open() {
     const lock = await unlock();
-    const parcel = await parcelNow(20).catch(e => { throw e.message === "answer 404" ? new Error("gone") : e; });
+    const parcel = await parcelNow(20).catch(gone);
     if (!got || got.parcel.salt !== parcel.salt) got = { parcel, parts: [], before: 0 }; // else it goes on where it was
     const whole = parcel.size / 1e6;
     const progress = now => {
