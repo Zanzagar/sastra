@@ -1,10 +1,14 @@
-// What is personal stands in the link itself, after the #: browsers send that part to nobody, and it is not on this page.
+// What is personal stands in the link itself, after the #, and is not on this page. The page's server never gets that part. But when Chrome saves an app,
+// it tells Google the whole address that is open, that part too: so it is taken out of the address at once, and kept for this tab alone.
 //   #for=NAME&key=KEY      the name to greet, and the key of the parcel
 // The parcel lies on GitHub encrypted (AES-256-GCM), in parts. It is unlocked here, on the reader's own phone.
 (function () {
   "use strict";
   const PARCEL = "https://raw.githubusercontent.com/Zanzagar/sastra-parcel/main/";
-  const said = new URLSearchParams(location.hash.slice(1));
+  let link = location.hash.slice(1);
+  try { if (link) sessionStorage.setItem("link", link); else link = sessionStorage.getItem("link") || ""; } catch (e) { /* then a reload needs the link again */ }
+  history.replaceState(null, "", location.pathname);
+  const said = new URLSearchParams(link);
   const name = (said.get("for") || "").trim().replace(/\s+das$/i, "").slice(0, 60);
   const key = said.get("key") || "";
   const at = id => document.getElementById(id);
