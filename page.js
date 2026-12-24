@@ -1,104 +1,149 @@
 // What is personal stands in the link itself, after the #, and is not on this page. The page's server never gets that part. But when Chrome saves an app,
 // it tells Google the whole address that is open, that part too: so it is taken out of the address at once, and kept for this tab alone.
-//   #for=NAME&key=KEY      the name to greet, and the key of the parcel
+//   #for=NAME&key=KEY            the name to greet, and the key of the parcel
+//   #for=NAME&box=BOX&key=KEY    the same, for a parcel of one's own; a few words can lie in it, locked like the rest
 // The parcel lies on GitHub encrypted (AES-256-GCM), in parts. It is unlocked here, on the reader's own phone.
 (function () {
   "use strict";
-  const PARCEL = "https://raw.githubusercontent.com/Zanzagar/sastra-parcel/main/";
   let link = location.hash.slice(1);
   try { if (link) sessionStorage.setItem("link", link); else link = sessionStorage.getItem("link") || ""; } catch (e) { /* then a reload needs the link again */ }
   history.replaceState(null, "", location.pathname);
   const said = new URLSearchParams(link);
+  const own = /^[a-z0-9]{1,20}$/.test(said.get("box") || "") ? "-" + said.get("box") : "";
+  const PARCEL = "https://raw.githubusercontent.com/Zanzagar/sastra-parcel" + own + "/main/";
   const name = (said.get("for") || "").trim().replace(/\s+das$/i, "").slice(0, 60);
   const key = said.get("key") || "";
   const at = id => document.getElementById(id);
   const bytes = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  const text = words => new TextEncoder().encode(words);
   const button = at("get"), state = at("state"), bar = at("bar");
-  const tell = text => { state.textContent = text; state.hidden = !text; };
-  let ready = null, busy = false, awake = null;
-
-  if (name) at("greeting").textContent = "Hare Kṛṣmas, " + name;
-  if (/^[A-Za-z0-9_-]{43}$/.test(key)) { button.hidden = false; at("waiting").hidden = true; }
+  const tell = words => { state.textContent = words; state.hidden = !words; };
+  let ready = null, saved = false, busy = false, awake = null, got = null; // got: the parcel, and the parts of it that are here already
 
   const on = navigator.userAgent, note = at("elsewhere");
-  if (/iPhone|iPad|iPod/.test(on)) note.textContent = "This is an app for Android phones. It cannot be put on an iPhone or iPad.";
-  else if (!/Android/.test(on)) note.textContent = "Best opened on your Android phone: the file is installed there.";
+  const apple = /iPhone|iPad|iPod/.test(on) || /Macintosh/.test(on) && navigator.maxTouchPoints > 1;
+  if (name) at("greeting").textContent = "Hare Kṛṣmas, " + name;
+  if (/^[A-Za-z0-9_-]{43}$/.test(key)) { button.hidden = apple; at("waiting").hidden = true; }
+  if (apple) note.textContent = "This is an app for Android phones. It cannot be put on an iPhone or iPad.";
+  else if (!/Android/.test(on)) note.textContent = "Best opened on the Android phone or tablet that is to have the app.";
   note.hidden = !note.textContent;
 
   // The screen stays on: a phone that falls asleep lets go of the page, and the download would begin again.
   const stayAwake = async () => { try { if (busy && navigator.wakeLock) awake = await navigator.wakeLock.request("screen"); } catch (e) { /* then not */ } };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") stayAwake(); });
-  addEventListener("beforeunload", e => { if (busy) e.preventDefault(); });
+  addEventListener("beforeunload", e => { if (busy || ready && !saved) e.preventDefault(); });
   addEventListener("hashchange", () => location.reload());
 
-  async function fetched(url, heard) {
+  /** Waits a while, or until the phone is on the net again. */
+  const rest = long => new Promise(go => { const on = () => { clearTimeout(clock); removeEventListener("online", on); go(); }, clock = setTimeout(on, long); addEventListener("online", on); });
+
+  async function fetched(url, heard, patience) {
     for (let tries = 0; ; tries++) {
+      let answer = null;
       try {
-        const answer = await fetch(url, { cache: "no-store", referrerPolicy: "no-referrer" });
+        answer = await fetch(url, { cache: "no-store", referrerPolicy: "no-referrer" });
         if (!answer.ok) throw new Error("answer " + answer.status);
-        const reader = answer.body.getReader(), got = [];
+        const reader = answer.body.getReader(), all = [];
         let n = 0;
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
-          got.push(value); n += value.length; heard(n);
+          all.push(value); n += value.length; heard(n);
         }
-        return await new Blob(got).arrayBuffer();
+        return await new Blob(all).arrayBuffer();
       } catch (e) {
         heard(0);
-        if (tries > 7) throw e;
-        tell("The connection was lost. Trying again…");
-        await new Promise(go => setTimeout(go, Math.min(2000 * 2 ** tries, 30000)));
+        if (tries >= patience || answer && answer.status === 404) throw e; // what is not there does not come by waiting
+        if (patience > 3) tell(answer && answer.status === 429 ? "GitHub asks for a little patience. It goes on by itself…" : "The connection was lost. Trying again…");
+        await rest(Math.min(2000 * 2 ** tries, 30000));
       }
     }
   }
+  const quietly = () => {};
+  const unlock = () => crypto.subtle.importKey("raw", bytes(key), "AES-GCM", false, ["decrypt"]);
+  const opened = (lock, parcel, i, what, shut) => {
+    const iv = new Uint8Array(12);
+    iv.set(bytes(parcel.salt)); new DataView(iv.buffer).setUint32(8, i);
+    return crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: text(what) }, lock, shut);
+  };
+  // Each version of a parcel has a folder of its own, so that nobody gets parts of two.
+  const place = parcel => PARCEL + (/^[a-z0-9]{1,20}$/.test(parcel.folder || "") ? parcel.folder + "/" : "");
+  const parcelNow = async patience => JSON.parse(new TextDecoder().decode(await fetched(PARCEL + "parcel.json", quietly, patience)));
+
+  // How large the app is, and what is written to the reader, if there is something.
+  let shown = false;
+  async function show() {
+    if (shown || at("waiting").hidden === false) return;
+    try {
+      const parcel = await parcelNow(3);
+      at("size").textContent = (parcel.size / 1e9).toFixed(1) + " GB";
+      at("room").textContent = Math.ceil(parcel.size * 3 / 1e9 + 1.5) + " GB"; // in the browser, in Downloads and installed; and the books, unpacked
+      if (parcel.words) {
+        const clear = await opened(await unlock(), parcel, 0xffffffff, "words", await fetched(place(parcel) + "words.bin", quietly, 3));
+        at("words").textContent = new TextDecoder().decode(clear).trim(); at("words").hidden = false;
+      }
+      shown = true;
+    } catch (e) { /* once more when the download begins, which says what is wrong */ }
+  }
+  show();
 
   async function open() {
-    const parcel = JSON.parse(new TextDecoder().decode(await fetched(PARCEL + "parcel.json", () => {})));
-    const lock = await crypto.subtle.importKey("raw", bytes(key), "AES-GCM", false, ["decrypt"]);
-    const salt = bytes(parcel.salt), parts = [];
+    const lock = await unlock();
+    const parcel = await parcelNow(20);
+    if (!got || got.parcel.salt !== parcel.salt) got = { parcel, parts: [], before: 0 }; // else it goes on where it was
     const whole = parcel.size / 1e6;
-    let before = 0;
-    const show = now => {
-      const done = Math.min((before + now) / parcel.size, 1);
+    const progress = now => {
+      const done = Math.min((got.before + now) / parcel.size, 1);
       bar.value = done;
       tell(Math.floor(done * 100) + " % · " + Math.round(done * whole) + " of " + Math.round(whole) + " MB");
     };
-    for (let i = 0; i < parcel.parts; i++) {
-      const shut = await fetched(PARCEL + String(i).padStart(2, "0") + ".bin", show);
-      const iv = new Uint8Array(12);
-      iv.set(salt); new DataView(iv.buffer).setUint32(8, i);
-      let clear;
+    progress(0);
+    while (got.parts.length < parcel.parts) {
+      const i = got.parts.length;
+      let shut = null, clear;
       try {
-        clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(i + "/" + parcel.parts + "/" + parcel.size) }, lock, shut);
-      } catch (e) { throw new Error("key"); }
-      before += clear.byteLength;
-      parts.push(new Blob([clear]));
+        shut = await fetched(place(parcel) + String(i).padStart(2, "0") + ".bin", progress, 20);
+        clear = await opened(lock, parcel, i, i + "/" + parcel.parts + "/" + parcel.size, shut);
+      } catch (e) {
+        if ((await parcelNow(3)).salt !== parcel.salt) { got = null; throw new Error("renewed"); }
+        throw shut ? new Error("key") : e;
+      }
+      // Whether the browser had room for it is seen only when it is read again.
+      const part = new Blob([clear]);
+      try { if ((await part.slice(-1).arrayBuffer()).byteLength !== 1) throw new Error("none"); } catch (e) { throw new Error("room"); }
+      got.parts.push(part); got.before += clear.byteLength;
     }
-    const file = new Blob(parts, { type: "application/vnd.android.package-archive" });
+    const file = new Blob(got.parts, { type: "application/vnd.android.package-archive" });
     if (file.size !== parcel.size) throw new Error("size");
+    try { await file.slice(0, 1).arrayBuffer(); await file.slice(-1).arrayBuffer(); } catch (e) { throw new Error("room"); }
     return URL.createObjectURL(file);
   }
 
-  function save() {
-    const link = document.createElement("a");
-    link.href = ready; link.download = "Sastra.apk";
-    document.body.append(link); link.click(); link.remove();
-  }
+  const WRONG = {
+    key: "This link does not fit. Please open the full link exactly as it was sent to you.",
+    renewed: "The app was renewed just now. Please tap once more: the download begins again.",
+    room: "The browser has no room for the app. Make some room on the phone, do not use a private tab, and tap again: it goes on where it was.",
+  };
 
   button.addEventListener("click", async () => {
-    if (ready) return save();
+    // Saved by a tap of the reader's own: some browsers stop a file that comes by itself.
+    if (ready) {
+      const file = document.createElement("a");
+      file.href = ready; file.download = "Sastra.apk";
+      document.body.append(file); file.click(); file.remove();
+      button.textContent = "Save again"; saved = true;
+      return tell("Your phone is saving Sastra.apk in its Downloads. Keep this page open until it says that it is finished, then go on with step 2.");
+    }
     if (busy) return;
     busy = true; button.disabled = true; button.textContent = "Downloading…"; bar.hidden = false; tell("Beginning…");
-    stayAwake();
+    stayAwake(); show();
     try {
       ready = await open();
-      bar.hidden = true; button.textContent = "Save again";
-      tell("Done. Your phone is saving Sastra.apk in its Downloads. Keep this page open until it says that it is finished, then go on with step 2.");
-      save();
+      bar.hidden = true; button.textContent = "Save the app";
+      tell("Everything is here. Tap once more to save it.");
     } catch (e) {
       bar.hidden = true; button.textContent = "Try again";
-      tell(e.message === "key" ? "This link does not fit. Please open the full link exactly as it was sent to you." : "It did not work. Check the Wi-Fi and the free room on your phone, and try again.");
+      tell(WRONG[e.message] || "It did not work. Check the Wi-Fi and tap again: it goes on where it was.");
     } finally {
       busy = false; button.disabled = false;
       if (awake) { awake.release().catch(() => {}); awake = null; }

@@ -11,6 +11,9 @@ h1,h2,p,ol{margin:0}
 .sign{width:clamp(6rem,26vw,8rem);height:auto;filter:drop-shadow(0 .5rem 1.25rem rgb(8 10 40/.45))}
 .greeting{margin-top:1.1rem;font-style:italic;font-size:1.375rem;color:var(--gold);text-wrap:balance}
 h1{font-weight:500;font-size:clamp(3.75rem,18vw,6rem);line-height:1.05;letter-spacing:-.01em}
+.words{margin:1rem auto 0;max-width:22rem;font-style:italic;font-size:1.375rem;line-height:1.4;white-space:pre-line;text-wrap:balance}
+.facts b{font-weight:inherit}
+.help{margin-top:1.25rem;color:var(--quiet)}
 .line{margin-top:.75rem;font-size:1.3125rem;line-height:1.35;text-wrap:balance}
 main{max-width:44rem;margin:0 auto;padding:0 1.25rem}
 .get{position:relative;margin-top:-2.1rem;text-align:center}
