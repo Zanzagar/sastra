@@ -26,13 +26,23 @@
   if (/^[A-Za-z0-9_-]{43}$/.test(key)) { button.hidden = apple; at("waiting").hidden = true; }
   if (apple) note.textContent = "This is an app for Android phones. It cannot be put on an iPhone or iPad.";
   else if (!/Android/.test(on)) note.textContent = "Best opened on the Android phone or tablet that is to have the app.";
+  // A window inside another app keeps no file, and says nothing of it.
+  const inside = /; wv\)|Instagram|FBAN|FBAV|Messenger/.test(on);
+  if (inside && !apple) { button.hidden = true; note.textContent = "You are inside another app, which cannot save the file. Hold your finger on the link in the message, copy it, and paste it into Chrome or Samsung\u2019s browser."; }
   note.hidden = !note.textContent;
 
   // The screen stays on: a phone that falls asleep lets go of the page, and the download would begin again.
   const stayAwake = async () => { try { if (busy && navigator.wakeLock) awake = await navigator.wakeLock.request("screen"); } catch (e) { /* then not */ } };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") stayAwake(); });
   addEventListener("beforeunload", e => { if (busy || ready && !saved) e.preventDefault(); });
-  addEventListener("hashchange", () => location.reload());
+  // Another link in the same tab: that one too is taken out of the address before anything else.
+  addEventListener("hashchange", () => {
+    const next = location.hash.slice(1);
+    if (!next) return;
+    try { sessionStorage.setItem("link", next); } catch (e) { return location.reload(); }
+    history.replaceState(null, "", location.pathname);
+    location.reload();
+  });
 
   /** Waits a while, or until the phone is on the net again. */
   const rest = long => new Promise(go => { const on = () => { clearTimeout(clock); removeEventListener("online", on); go(); }, clock = setTimeout(on, long); addEventListener("online", on); });
@@ -50,7 +60,11 @@
           if (done) break;
           all.push(value); n += value.length; heard(n);
         }
-        return await new Blob(all).arrayBuffer();
+        // Put together by hand: a Blob fails where the browser has no room, and that would pass for a lost connection.
+        const whole = new Uint8Array(n);
+        let put = 0;
+        for (const some of all) { whole.set(some, put); put += some.length; }
+        return whole.buffer;
       } catch (e) {
         heard(0);
         if (tries >= patience || answer && answer.status === 404) throw e; // what is not there does not come by waiting
@@ -101,11 +115,15 @@
     const lock = await unlock();
     const parcel = await parcelNow(20).catch(gone);
     if (!got || got.parcel.salt !== parcel.salt) got = { parcel, parts: [], before: 0 }; // else it goes on where it was
-    const whole = parcel.size / 1e6;
+    const whole = parcel.size / 1e6, figures = at("figures");
+    let told = -1;
     const progress = now => {
       const done = Math.min((got.before + now) / parcel.size, 1);
       bar.value = done;
-      tell(Math.floor(done * 100) + " % · " + Math.round(done * whole) + " of " + Math.round(whole) + " MB");
+      figures.textContent = Math.floor(done * 100) + " % · " + Math.round(done * whole) + " of " + Math.round(whole) + " MB"; figures.hidden = false;
+      // Whoever listens to the page hears it at each quarter, and not at every step.
+      const quarter = Math.floor(done * 4);
+      if (quarter !== told) { told = quarter; tell(quarter ? quarter * 25 + " percent. Please stay on this page." : "Please stay on this page until everything is there."); }
     };
     progress(0);
     while (got.parts.length < parcel.parts) {
@@ -133,7 +151,7 @@
     gone: "This link has been replaced by a newer one. Please ask for it whoever sent you this one.",
     key: "This link does not fit. Please open the full link exactly as it was sent to you.",
     renewed: "The app was renewed just now. Please tap once more: the download begins again.",
-    room: "The browser has no room for the app. Make some room on the phone, do not use a private tab, and tap again: it goes on where it was.",
+    room: "The browser has no room for the app. Make some room on the phone, do not use a private tab, and tap again: it goes on where it was. On a phone with 32 GB of storage it cannot be done this way: ask whoever sent you the link.",
   };
 
   button.addEventListener("click", async () => {
@@ -150,10 +168,10 @@
     stayAwake(); show();
     try {
       ready = await open();
-      bar.hidden = true; button.textContent = "Save the app";
+      bar.hidden = true; at("figures").hidden = true; button.textContent = "Save the app";
       tell("Everything is here. Tap once more to save it.");
     } catch (e) {
-      bar.hidden = true; button.textContent = "Try again";
+      bar.hidden = true; at("figures").hidden = true; button.textContent = "Try again";
       tell(WRONG[e.message] || "It did not work. Check the Wi-Fi and tap again: it goes on where it was.");
     } finally {
       busy = false; button.disabled = false;
