@@ -22,7 +22,8 @@
 
   const on = navigator.userAgent, note = at("elsewhere");
   const apple = /iPhone|iPad|iPod/.test(on) || /Macintosh/.test(on) && navigator.maxTouchPoints > 1;
-  if (name) at("greeting").textContent = "Hare Kṛṣmas, " + name;
+  // Who has a parcel of one's own is addressed by the words in it.
+  if (name && !box) at("greeting").textContent = "Hare Kṛṣmas, " + name;
   if (/^[A-Za-z0-9_-]{43}$/.test(key)) { button.hidden = apple; at("waiting").hidden = true; }
   if (apple) note.textContent = "This is an app for Android phones. It cannot be put on an iPhone or iPad.";
   else if (!/Android/.test(on)) note.textContent = "Best opened on the Android phone or tablet that is to have the app.";
