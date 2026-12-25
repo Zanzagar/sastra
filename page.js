@@ -95,6 +95,54 @@
   const place = parcel => PARCEL + (/^[a-z0-9]{1,20}$/.test(parcel.folder || "") ? parcel.folder + "/" : "");
   const parcelNow = async patience => JSON.parse(new TextDecoder().decode(await fetched(PARCEL + "parcel.json", quietly, patience)));
 
+  /** Something to listen to, with what is said in it, part by part. Its sound is locked like the letter, and is fetched and unlocked only when somebody wants to hear it. */
+  function sample({ sound, long, parts }, make) {
+    const all = document.createElement("div"), listen = make("button", "Listen · " + long), player = document.createElement("audio"), says = make("p", "");
+    all.className = "sample"; listen.type = "button"; listen.className = "listen"; says.className = "says"; says.setAttribute("role", "status");
+    player.controls = true; player.setAttribute("controlslist", "nodownload"); player.hidden = true;
+    let here = null, wanted = 0; // the sound, once it is asked for; and from which second
+    const lose = words => {
+      here = null;
+      if (player.src) { URL.revokeObjectURL(player.src); player.removeAttribute("src"); }
+      player.hidden = true; listen.hidden = false; listen.disabled = false; says.textContent = words;
+    };
+    const come = () => here = here || (async () => {
+      if (!/^a[0-9a-f]{12}\.bin$/.test(sound)) throw new Error("sound");
+      const shut = await fetched(PARCEL + sound, quietly, 3);
+      const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: shut.slice(0, 12), additionalData: text("sound") }, await unlock(), shut.slice(12));
+      player.src = URL.createObjectURL(new Blob([clear], { type: "audio/mpeg" }));
+      player.hidden = false; listen.hidden = true;
+    })();
+    /** From a second on; what there is to say about it stands beside what was tapped. */
+    const from = async (second, beside) => {
+      wanted = second; beside.after(says);
+      if (player.hidden) { listen.disabled = true; says.textContent = "One moment…"; }
+      try {
+        await come();
+        player.currentTime = wanted; says.textContent = "";
+        await player.play().catch(e => { if (e.name === "NotAllowedError") says.textContent = "Tap the arrow in the player to begin."; });
+      } catch (e) { lose("It did not come. Check the Wi-Fi and tap again."); }
+      listen.disabled = false;
+    };
+    player.addEventListener("error", () => { if (player.src) lose("It cannot be played here. Reload the page and try once more."); });
+    listen.addEventListener("click", () => from(wanted, listen));
+    all.append(listen, player, says);
+    const places = parts.map(part => {
+      const it = document.createElement("div"), name = make("button", part.name);
+      it.className = "part"; name.type = "button"; name.className = "name"; name.setAttribute("aria-label", "Listen from here: " + part.name);
+      name.addEventListener("click", () => from(part.from, name));
+      it.append(name);
+      for (const { words, lang } of part.lines) { const line = make("p", words); if (lang) line.lang = lang; it.append(line); }
+      all.append(it);
+      return { it, name };
+    });
+    // What is heard just now is marked.
+    const mark = now => places.forEach(({ it, name }, i) => { it.classList.toggle("now", i === now); if (i === now) name.setAttribute("aria-current", "true"); else name.removeAttribute("aria-current"); });
+    player.addEventListener("timeupdate", () => mark(parts.filter(part => player.currentTime >= part.from - .05).length - 1));
+    player.addEventListener("ended", () => { mark(-1); wanted = 0; });
+    return all;
+  }
+
   /** A letter to the reader takes the place of what the page says of the app. */
   function read(letter) {
     const make = (kind, words) => { const it = document.createElement(kind); it.textContent = words; return it; };
@@ -106,7 +154,8 @@
       part.className = "letter"; part.append(make("h2", one.title));
       if (one.lead) part.append(make("p", one.lead));
       for (const [first, rest] of one.items) { const item = document.createElement("li"); item.append(make("b", first), " " + rest); list.append(item); }
-      part.append(list);
+      if (one.items.length) part.append(list);
+      if (one.sample) part.append(sample(one.sample, make));
       return part;
     }));
   }

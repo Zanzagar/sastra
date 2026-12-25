@@ -74,3 +74,18 @@ a{color:inherit}
 .letter ul{list-style:none;margin:1rem 0 0;padding:0}
 .letter li{counter-increment:none;border:0;padding:.45rem 0}
 .letter li b{font-weight:600}
+.sample{margin-top:1.25rem}
+.listen{display:block;width:100%;max-width:24rem;padding:.85rem 1.25rem;border:1.5px solid var(--teal);border-radius:.9rem;background:none;color:var(--teal);font:600 1.3125rem/1.3 "EB Garamond",Georgia,serif;font-variant-numeric:tabular-nums;cursor:pointer}
+.listen::before{content:"";display:inline-block;margin-right:.6rem;border:solid transparent;border-width:.42rem 0 .42rem .7rem;border-left-color:currentColor}
+.listen:disabled{cursor:default;opacity:.7}
+.listen[hidden],audio[hidden]{display:none}
+audio{display:block;width:100%;position:sticky;top:.6rem;z-index:1;border-radius:2rem;box-shadow:0 .3rem 1rem rgb(58 21 2/.16)}
+.says{color:var(--teal);font-weight:600}
+.says:empty{display:none}
+.part{margin-top:1.1rem;padding:.1rem 0 .1rem 1rem;border-left:3px solid var(--line);transition:border-color .3s}
+.part.now{border-left-color:var(--deep)}
+.name{padding:.35rem 0;border:0;background:none;color:var(--accent);font:600 1.1875rem/1.3 "EB Garamond",Georgia,serif;cursor:pointer}
+.part p{white-space:pre-line}
+.part p+p{margin-top:.8rem}
+.part [lang|="sa"]{font-size:1.3125rem;line-height:1.45}
+.part [lang="sa-Latn"]{font-style:italic}
