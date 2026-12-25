@@ -95,6 +95,22 @@
   const place = parcel => PARCEL + (/^[a-z0-9]{1,20}$/.test(parcel.folder || "") ? parcel.folder + "/" : "");
   const parcelNow = async patience => JSON.parse(new TextDecoder().decode(await fetched(PARCEL + "parcel.json", quietly, patience)));
 
+  /** A letter to the reader takes the place of what the page says of the app. */
+  function read(letter) {
+    const make = (kind, words) => { const it = document.createElement(kind); it.textContent = words; return it; };
+    at("words").textContent = letter.words; at("words").hidden = false;
+    if (letter.line) at("line").textContent = letter.line;
+    if (!letter.sections.length) return;
+    at("inside").replaceWith(...letter.sections.map(one => {
+      const part = document.createElement("section"), list = document.createElement("ul");
+      part.className = "letter"; part.append(make("h2", one.title));
+      if (one.lead) part.append(make("p", one.lead));
+      for (const [first, rest] of one.items) { const item = document.createElement("li"); item.append(make("b", first), " " + rest); list.append(item); }
+      part.append(list);
+      return part;
+    }));
+  }
+
   // How large the app is, and what is written to the reader, if there is something.
   let shown = false;
   async function show() {
@@ -103,7 +119,10 @@
       const parcel = await parcelNow(3);
       at("size").textContent = (parcel.size / 1e9).toFixed(1) + " GB";
       at("room").textContent = Math.ceil(parcel.size * 3 / 1e9 + 1.5) + " GB"; // in the browser, in Downloads and installed; and the books, unpacked
-      if (parcel.words) {
+      if (/^l[0-9a-f]{12}\.bin$/.test(parcel.letter || "")) {
+        const shut = await fetched(PARCEL + parcel.letter, quietly, 3);
+        read(JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: shut.slice(0, 12), additionalData: text("letter") }, await unlock(), shut.slice(12)))));
+      } else if (parcel.words) {
         const clear = await opened(await unlock(), parcel, 0xffffffff, "words", await fetched(place(parcel) + "words.bin", quietly, 3));
         at("words").textContent = new TextDecoder().decode(clear).trim(); at("words").hidden = false;
       }
